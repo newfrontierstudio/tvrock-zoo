@@ -89,6 +89,7 @@ internal sealed partial class MainForm : Form
         InitializeRecordedMedia();
         InitializeReservationDeselection();
         InitializeHelpPage();
+        InitializeSuiteTab();
 
         ApplyFlatSurfaces(this);
         InitializeWindowPlacement();

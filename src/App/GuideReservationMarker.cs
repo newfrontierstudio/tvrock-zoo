@@ -2,7 +2,7 @@ using TsRecommend;
 namespace TsScheduler;
 internal sealed partial class ScheduleGrid
 {
-    internal static Color ProgrammeFill(Show show,bool booked,bool recording)=>booked||recording?Color.FromArgb(255,232,235):CategoryFill(show);
+    internal static Color ProgrammeFill(Show show,bool booked,bool recording)=>recording?Color.FromArgb(255,232,250):booked&&show.End<=DateTimeOffset.Now?Color.FromArgb(255,237,213):booked?Color.FromArgb(255,232,250):CategoryFill(show);
     internal static readonly Color ReservationInk=Color.FromArgb(207,62,70);
     internal static string ReservationBadgeLabel(bool recording,GuideAssignment? assignment=null)=>(recording?"録画中":"予約済")+(assignment!=null?"｜"+assignment.BadgeNumber:"");
     internal static void DrawProgrammeContents(Graphics graphics,Show show,Rectangle bounds,Font font,bool booked,bool disabled,GuideAssignment? assignment=null,bool recording=false,List<Rectangle>? hoverAreas=null)
@@ -12,7 +12,7 @@ internal sealed partial class ScheduleGrid
         float scale=graphics.DpiX/96f;int inset=Math.Max(3,(int)Math.Round(5*scale));
         bool ended=booked&&!recording&&show.End<=DateTimeOffset.Now;
         if(booked&&!ended){using var stripe=new SolidBrush(ReservationInk);graphics.FillRectangle(stripe,bounds.Left+1,bounds.Top+1,Math.Min(Math.Max(1,(int)Math.Round(scale)),Math.Max(1,bounds.Width-2)),Math.Max(0,bounds.Height-2));}
-        if(bounds.Height<font.Height)return;
+        if(CompactFrame(bounds,font)){hoverAreas?.Add(bounds);return;}
         var text=Rectangle.Inflate(bounds,-inset,-Math.Max(1,(int)Math.Round(3*scale)));if(text.Width<1||text.Height<1)return;
         var ink=Color.FromArgb(23,43,65);string time=show.Start.ToLocalTime().ToString("HH:mm");
         if(!booked){DrawText(time+" "+(disabled?"【予約無効】 ":"")+show.Title,font,text,ink,TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis);return;}

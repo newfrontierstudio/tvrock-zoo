@@ -6,9 +6,9 @@
     <Product>TVRock Zoo</Product>
     <AssemblyTitle>TVRock Zoo</AssemblyTitle>
     <Description>TVRock用 予約・番組表ツール</Description>
-    <Version>1.3.2</Version>
-    <FileVersion>1.3.2.0</FileVersion>
-    <AssemblyVersion>1.3.2.0</AssemblyVersion>
+    <Version>1.3.3</Version>
+    <FileVersion>1.3.3.0</FileVersion>
+    <AssemblyVersion>1.3.3.0</AssemblyVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
@@ -23,4 +23,5 @@
     <PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
 
   </ItemGroup>
-<ItemGroup><Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" /></ItemGroup></Project>
+<ItemGroup><Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" /></ItemGroup>  <ItemGroup><EmbeddedResource Include="SuiteIcons\*.png" /></ItemGroup>
+</Project>
