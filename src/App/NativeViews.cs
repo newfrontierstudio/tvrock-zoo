@@ -156,7 +156,10 @@ internal sealed partial class MainForm
         try{e.Graphics.SetClip(Rectangle.Intersect(e.ClipBounds,e.CellBounds));var bounds=Rectangle.Inflate(e.CellBounds,-6,0);int used=AiBadgeRenderer.Draw(e.Graphics,e.CellStyle!.Font??_nativeReservations.Font,bounds,ai.Source=="gpt-preferences"?"GPT":"自動");bounds.X+=used+6;bounds.Width=Math.Max(0,bounds.Width-used-6);TextRenderer.DrawText(e.Graphics,Convert.ToString(e.FormattedValue)??"",_nativeAiFont!,bounds,e.CellStyle.ForeColor,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);}
         finally{e.Graphics.Restore(state);}e.Paint(e.ClipBounds,DataGridViewPaintParts.Border);e.Handled=true;
     }
-    void SearchNativeKeyword(){if(_nativeKeywords.CurrentRow?.Tag is not KeywordEntry k)return;_nativeQuery.Text=k.Title;_tabs.SelectedIndex=1;RenderNativeGuide();}
+    // With no rule selected, open the guide's search box empty so the user
+    // can type a word directly; with a selection, search by that rule's
+    // title (the behaviour before 1.3.4).
+    void SearchNativeKeyword(){if(_nativeKeywords.CurrentRow?.Tag is KeywordEntry k){_nativeQuery.Text=k.Title;_tabs.SelectedIndex=1;RenderNativeGuide();return;}_nativeQuery.Text="";_tabs.SelectedIndex=1;RenderNativeGuide();_nativeQuery.Focus();}
     internal static bool MatchesQuery(Show show,string query)
     {
         query=UserRulePriority.Plain(query);if(query.Length==0)return true;var m=Regex.Match(query,@"^(.*?)\s+not\s+(.+)$",RegexOptions.IgnoreCase);string yes=m.Success?m.Groups[1].Value:query;

@@ -45,6 +45,7 @@ internal sealed partial class MainForm
 
         var booking=DetailSection(body,"予約の操作","空きチューナーを自動選択します。既存予約の再配置には確認を表示します。");var manual=new CheckBox{Text="予約時にチューナーを手動選択",AutoSize=true,Checked=DisplayOptions.Current.ManualTunerSelection};booking.Controls.Add(manual);manual.CheckedChanged+=(_,_)=>{DisplayOptions.Current.ManualTunerSelection=manual.Checked;DisplayOptions.Current.Save();};
         InitializeKeywordFilenameOptions(DetailSection(body,"録画ファイル名","TVRockの録画ファイル名に付ける検索ワードを設定します。"));
+        InitializeRecordingDestinations(DetailSection(body,"録画先","録画済み一覧で表示するフォルダーを、優先順位つきで管理します。録画そのものの保存先は、TVRockのチューナー設定（RECPATH）で決まります。"));
         InitializeRecommendationSettings(DetailSection(body,"Satlite","上限は次回の選定から適用します。既存の予約は減らしません。"));
         InitializeTsRenameSupport(DetailSection(body,"TsRename連携","録画後のファイル名変更に使う外部ツールの設定を確認します。"));
         InitializeDiagnosticLogging(DetailSection(body,"診断","問題を調べるためのログ設定です。"));

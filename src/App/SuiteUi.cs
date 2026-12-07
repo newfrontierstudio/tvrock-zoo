@@ -73,10 +73,10 @@ internal sealed partial class MainForm
             var description=new Label{Text=product.Description,AutoSize=true,Location=new Point(176,100),ForeColor=SuiteTextDark,MaximumSize=new Size(560,0)};
             row.Controls.Add(description);
             var buttonFont=new Font(Font.FontFamily,10.5f);
-            int buttonHeight=Math.Min(44,TextRenderer.MeasureText("起動",buttonFont).Height+24);
-            var button=new Button{Text="インストール",Size=new Size(128,buttonHeight),FlatStyle=FlatStyle.Flat,BackColor=SuiteButtonBack,ForeColor=SuiteTextGray,Font=buttonFont,Anchor=AnchorStyles.Top|AnchorStyles.Right};
+            var button=new Button{Text="インストール",FlatStyle=FlatStyle.Flat,BackColor=SuiteButtonBack,ForeColor=SuiteTextGray,Font=buttonFont,Anchor=AnchorStyles.Top|AnchorStyles.Right};
             button.FlatAppearance.BorderSize=0;
-            button.Location=new Point(row.Width-button.Width-50,(row.Height-buttonHeight)/2);
+            SizeSuiteButton(button);
+            button.Location=new Point(row.Width-button.Width-50,(row.Height-button.Height)/2);
             row.Controls.Add(button);
             var entry=new SuiteRow{Product=product,Button=button,Version=version};
             button.Click+=async(_,_)=>await SuiteButtonClicked(entry);
@@ -97,14 +97,30 @@ internal sealed partial class MainForm
                 row.Exe=null;
                 row.Version.Text=SuiteSelfVersion();
                 row.Button.Text="このアプリ";
+                SizeSuiteButton(row.Button);
                 row.Button.Enabled=false;
                 continue;
             }
             row.Exe=SuiteDetectExe(row.Product);
             row.Version.Text=row.Exe!=null?SuiteVersionOf(row.Exe):"";
             row.Button.Text=row.Exe!=null?"起動":"インストール";
+            SizeSuiteButton(row.Button);
             row.Button.Enabled=true;
         }
+    }
+
+    // The Suite buttons carry their text at a fixed font, so size them from
+    // the measured text instead of a fixed box: at 150% DPI the measured
+    // text is in physical pixels, and a hard-coded width clipped
+    // 「インストール」. Re-measured whenever the text changes.
+    static void SizeSuiteButton(Button button)
+    {
+        using var graphics=button.CreateGraphics();
+        var measured=TextRenderer.MeasureText(graphics,button.Text,button.Font,Size.Empty,TextFormatFlags.NoPadding);
+        int width=Math.Max(128,measured.Width+44);
+        int height=Math.Max(button.Height,measured.Height+24);
+        button.Size=new Size(width,height);
+        if(button.Parent!=null)button.Left=Math.Max(0,button.Parent.ClientSize.Width-width-50);
     }
 
     string SuiteSelfVersion()

@@ -10,7 +10,7 @@ internal sealed partial class MainForm
     void InitializeRecordedMedia()
     {
         var page=new TabPage("録画済み"){Padding=new Padding(3)};
-        var view=new RecordedMediaView(()=>RecordedFolderOverride?.Invoke()??DefaultRecordedFolder(),()=>ConnectionProfiles.Current.Active.Home,RecordedFolderOverride==null){Dock=DockStyle.Fill};
+        var view=new RecordedMediaView(()=>RecordedFolderOverride?.Invoke()??DefaultRecordedFolder(),()=>ConnectionProfiles.Current.Active.Home,RecordedFolderOverride==null,RecordedFolderOverride==null?()=>RecordingDestinations.Folders():null){Dock=DockStyle.Fill};
         page.Controls.Add(view);_tabs.TabPages.Insert(Math.Min(3,_tabs.TabPages.Count),page);
         page.VisibleChanged+=(_,_)=>{if(page.Visible)view.ActivateLibrary();else view.StopPlayback();};
     }
@@ -31,6 +31,7 @@ internal sealed class RecordedMediaView:UserControl
 {
     internal bool IsConverting=>batch!=null;
     readonly Func<string> folder,home;
+    readonly Func<IReadOnlyList<string>>? library;
     readonly ToolTip repeatTip=new(){InitialDelay=400,ReshowDelay=100,AutoPopDelay=15000};
     readonly Label pathLabel=new(){AutoSize=true},status=new(){AutoSize=true},progress=new(){AutoSize=true};
     readonly ComboBox sort=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=85},direction=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=75},bitrate=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=90},encoder=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=210};
@@ -45,10 +46,10 @@ internal sealed class RecordedMediaView:UserControl
     void FileProgress(string path,string text){progressText[path]=text;if(fileProgress.TryGetValue(path,out var label)&&!label.IsDisposed)label.Text=text;}
     readonly RecordedMediaPlayback playback=new();readonly System.Windows.Forms.Timer debounce=new(){Interval=900},poll=new(){Interval=10000};
     readonly SemaphoreSlim imageGate=new(2);readonly CancellationTokenSource lifetime=new();CancellationTokenSource? rendering,batch;
-    FileSystemWatcher? watcher;string watched="",signature="";bool active,loading,reloading,again,encodersLoaded,resetListScroll;int shown;string? selectionAnchor;bool syncingSelection;Action? resetPreview;string playingFile="";
-    internal RecordedMediaView(Func<string> folder,Func<string> home,bool allowChoose=true)
+    readonly List<FileSystemWatcher> watchers=[];string watched="",signature="";bool active,loading,reloading,again,encodersLoaded,resetListScroll;int shown;string? selectionAnchor;bool syncingSelection;Action? resetPreview;string playingFile="";
+    internal RecordedMediaView(Func<string> folder,Func<string> home,bool allowChoose=true,Func<IReadOnlyList<string>>? library=null)
     {
-        this.folder=folder;this.home=home;DoubleBuffered=true;BackColor=Color.White;Font=new Font("Meiryo UI",10);
+        this.folder=folder;this.home=home;this.library=library;DoubleBuffered=true;BackColor=Color.White;Font=new Font("Meiryo UI",10);
         foreach(var box in new[]{sort,direction,bitrate,encoder}){box.DrawMode=DrawMode.OwnerDrawFixed;box.DrawItem+=(_,e)=>{e.DrawBackground();string text=e.Index>=0?box.Items[e.Index]?.ToString()??"":box.Text;TextRenderer.DrawText(e.Graphics,text,box.Font,e.Bounds,box.ForeColor,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);e.DrawFocusRectangle();};}
         sort.Items.AddRange(["日付","名前","サイズ"]);sort.SelectedIndex=0;direction.Items.AddRange(["降順","昇順"]);direction.SelectedIndex=0;bitrate.Items.AddRange(["自動","2 Mbps","4 Mbps","6 Mbps","8 Mbps","12 Mbps","16 Mbps"]);bitrate.SelectedIndex=3;
         var top=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(10),WrapContents=true};Button selectAll=Button("全選択"),refresh=Button("一覧を更新"),choose=Button("フォルダーを選ぶ"),addTools=Button("再生・変換の部品を追加");
@@ -60,12 +61,12 @@ internal sealed class RecordedMediaView:UserControl
         Controls.Add(list.CreateFrame());Controls.Add(bottom);Controls.Add(top);
         SizeChanged+=(_,_)=>{actions.MaximumSize=new Size(Math.Max(300,ClientSize.Width-30),0);};
         sort.SelectedIndexChanged+=(_,_)=>Rebuild();direction.SelectedIndexChanged+=(_,_)=>Rebuild();selectAll.Click+=(_,_)=>{var eligible=files.Where(f=>!f.Recording&&f.Bytes>0).ToArray();if(eligible.All(f=>selected.Contains(f.Path)))selected.Clear();else foreach(var f in eligible)selected.Add(f.Path);SyncSelection();};
-        refresh.Click+=async(_,_)=>await Reload(true);choose.Click+=async(_,_)=>{using var dialog=new FolderBrowserDialog{InitialDirectory=folder()};if(dialog.ShowDialog(this)!=DialogResult.OK)return;Directory.CreateDirectory(home());File.WriteAllText(Path.Combine(home(),"recorded-folder.txt"),dialog.SelectedPath);localFolder=dialog.SelectedPath;await Reload(true);};
+        refresh.Click+=async(_,_)=>await Reload(true);choose.Click+=async(_,_)=>{using var dialog=new FolderBrowserDialog{InitialDirectory=folder()};if(dialog.ShowDialog(this)!=DialogResult.OK)return;if(library!=null){RecordingDestinations.SetPrimary(dialog.SelectedPath);localFolder=null;}else{Directory.CreateDirectory(home());File.WriteAllText(Path.Combine(home(),"recorded-folder.txt"),dialog.SelectedPath);localFolder=dialog.SelectedPath;}await Reload(true);};
         addTools.Click+=async(_,_)=>{using var dialog=new FolderBrowserDialog{Description="動画追加パックのToolsフォルダーを選んでください"};if(dialog.ShowDialog(this)!=DialogResult.OK)return;addTools.Enabled=false;try{await Task.Run(()=>MediaToolsSupport.Install(dialog.SelectedPath));encodersLoaded=true;await LoadEncoders();await Reload(true);progress.Text="再生・変換の部品を追加しました。";}catch(Exception error){progress.Text=error.Message;}finally{if(!addTools.IsDisposed)addTools.Enabled=true;}};
         convert.Click+=async(_,_)=>await StartBatch();cancel.Click+=(_,_)=>batch?.Cancel();
         debounce.Tick+=async(_,_)=>{debounce.Stop();await Reload(false);};poll.Tick+=async(_,_)=>{if(active)await Reload(false);};
         list.Resize+=(_,_)=>{foreach(Control card in list.Controls)card.Width=Math.Max(1,list.ClientSize.Width-2);};list.Scroll+=(_,_)=>{if(shown<files.Count&&-list.AutoScrollPosition.Y+list.ClientSize.Height>=list.DisplayRectangle.Height-300)AppendPage();};more.Click+=(_,_)=>AppendPage();
-        Disposed+=(_,_)=>{lifetime.Cancel();rendering?.Cancel();batch?.Cancel();watcher?.Dispose();repeatTip.Dispose();debounce.Dispose();poll.Dispose();playback.Dispose();};
+        Disposed+=(_,_)=>{lifetime.Cancel();rendering?.Cancel();batch?.Cancel();foreach(var w in watchers)w.Dispose();watchers.Clear();repeatTip.Dispose();debounce.Dispose();poll.Dispose();playback.Dispose();};
     }
     string? localFolder;
     static Button Button(string text)=>new(){Text=text,AutoSize=true,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(237,247,248),Padding=new Padding(5,2,5,2),Margin=new Padding(4)};
@@ -78,14 +79,22 @@ internal sealed class RecordedMediaView:UserControl
         if(IsDisposed)return;if(reloading){again|=force;return;}reloading=true;
         try
         {
-            string current=Path.GetFullPath(localFolder??folder());pathLabel.Text=current;
-            if(watched!=current)
+            // With a destination list (1.3.4), read every registered
+            // folder and merge; a test override or a directly chosen
+            // folder keeps the single-folder behaviour.
+            string[] folders=library!=null?library().Select(p=>Path.GetFullPath(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray():[Path.GetFullPath(folder())];
+            if(folders.Length==0)folders=[Path.GetFullPath(folder())];
+            if(localFolder!=null)folders=[Path.GetFullPath(localFolder)];
+            string current=folders[0];
+            pathLabel.Text=folders.Length>1?current+$"　ほか{folders.Length-1}件":current;
+            string watchKey=string.Join("|",folders);
+            if(watched!=watchKey)
             {
                 resetListScroll=true;
-                watcher?.Dispose();watcher=null;watched=current;
-                if(Directory.Exists(current)){watcher=new FileSystemWatcher(current){NotifyFilter=NotifyFilters.FileName,SynchronizingObject=this};FileSystemEventHandler changed=(_,_)=>{if(IsDisposed||!active)return;debounce.Stop();debounce.Start();};watcher.Created+=changed;watcher.Deleted+=changed;watcher.Renamed+=(_,_)=>{if(!IsDisposed&&active){debounce.Stop();debounce.Start();}};watcher.Error+=(_,_)=>{if(!IsDisposed&&active){debounce.Stop();debounce.Start();}};watcher.EnableRaisingEvents=true;}
+                foreach(var w in watchers)w.Dispose();watchers.Clear();watched=watchKey;
+                foreach(string dir in folders)if(Directory.Exists(dir)){var watcher=new FileSystemWatcher(dir){NotifyFilter=NotifyFilters.FileName,SynchronizingObject=this};FileSystemEventHandler changed=(_,_)=>{if(IsDisposed||!active)return;debounce.Stop();debounce.Start();};watcher.Created+=changed;watcher.Deleted+=changed;watcher.Renamed+=(_,_)=>{if(!IsDisposed&&active){debounce.Stop();debounce.Start();}};watcher.Error+=(_,_)=>{if(!IsDisposed&&active){debounce.Stop();debounce.Start();}};watcher.EnableRaisingEvents=true;watchers.Add(watcher);}
             }
-            var read=await Task.Run(()=>RecordedMediaEngine.Read(current),lifetime.Token);if(IsDisposed||!active)return;
+            var read=await Task.Run(()=>folders.SelectMany(f=>RecordedMediaEngine.Read(f)).GroupBy(f=>f.Path,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToList(),lifetime.Token);if(IsDisposed||!active)return;
             string next=string.Join('|',read.OrderBy(f=>f.Path).Select(f=>f.Path+":"+f.Recording));
             if(force||signature!=next){signature=next;files=read;selected.IntersectWith(files.Select(f=>f.Path));Rebuild();}
         }
@@ -139,7 +148,8 @@ internal sealed class RecordedMediaView:UserControl
         var card=new Panel{TabStop=false,Width=Math.Max(1,list.ClientSize.Width-2),Height=300,Margin=new Padding(0,0,0,8),BackColor=selected.Contains(file.Path)?Color.FromArgb(237,247,248):Color.White};
         var check=new CheckBox{Location=new Point(9,8),Size=new Size(24,24),Checked=selected.Contains(file.Path),Enabled=!file.Recording&&file.Bytes>0};
         var titleFont=new Font(Font,FontStyle.Bold);
-        var title=new Label{Font=titleFont,Text=(file.Station.Length>0?file.Station+"　":"")+file.Name,Location=new Point(40,8),Height=43,Width=card.Width-50,AutoEllipsis=true,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};card.Controls.AddRange([check,title]);card.Tag=(file,check);
+        string station=file.Station.Length>0?StationBadgeRenderer.DisplayName(file.Station):"";
+        var title=new Label{Font=titleFont,Text=(station.Length>0?station+"　":"")+file.Name,Location=new Point(40,8),Height=43,Width=card.Width-50,AutoEllipsis=true,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};card.Controls.AddRange([check,title]);card.Tag=(file,check);
         var surface=new Panel{Location=new Point(40,54),Size=new Size(320,180),BackColor=Color.FromArgb(25,36,44)};var image=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=surface.BackColor};var videoHost=new Panel{Dock=DockStyle.Fill,BackColor=surface.BackColor};surface.Controls.Add(videoHost);surface.Controls.Add(image);image.BringToFront();card.Controls.Add(surface);
         var details=new Label{AutoSize=false,Location=new Point(375,54),Size=new Size(Math.Max(150,card.Width-390),150),Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right,Text=$"{file.Date:yyyy/MM/dd HH:mm}\n容量 {file.Bytes/1073741824d:F2} GB\n{Path.GetExtension(file.Path).TrimStart('.').ToUpperInvariant()}"+(file.Recording?"\n● 録画中（変換対象外）":"")};card.Controls.Add(details);
         var repeat=Button(MarkedEpisodes.Contains(home(),file.Path)?"再録画防止 ✓":"再録画を防ぐ");repeat.AccessibleName="同じ回の再録画防止を切り替え";repeat.Enabled=!file.Recording&&file.Bytes>0&&file.Station.Length>0;card.Controls.Add(repeat);
