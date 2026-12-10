@@ -4,7 +4,11 @@ internal sealed partial class MainForm
 {
     bool _fittingReservationColumns;
     readonly Dictionary<DataGridView,Dictionary<string,bool>> _recordingStates=[];
-    internal static bool IsRecordingWindow(Booking booking,DateTimeOffset now)=>booking.Enabled&&booking.Start<=now&&booking.End>now;
+    internal static bool IsRecordingWindow(Booking booking,DateTimeOffset now)
+    {
+        var timing=RecordingTiming.Current(booking);
+        return booking.Enabled&&booking.Start.AddSeconds(timing.Head)<=now&&booking.End.AddSeconds(timing.Tail)>now;
+    }
     internal static DateTimeOffset NextReservationBoundary(IEnumerable<Booking> bookings,DateTimeOffset now)=>bookings.SelectMany(b=>new[]{b.Start,b.End}).Where(time=>time>now).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
     void InitializeReservationPresentation()
     {
@@ -43,7 +47,7 @@ internal sealed partial class MainForm
         _recordingIndicator?.Update(RecordingActivities(_nativeBookings,now),"（予約時刻基準）");
         return changed;
     }
-    internal static ZooRecording.RecordingActivity[] RecordingActivities(IEnumerable<Booking> bookings,DateTimeOffset now)=>bookings.Where(b=>{var timing=RecordingTiming.Current(b);return b.Enabled&&b.Start.AddSeconds(timing.Head)<=now&&b.End.AddSeconds(timing.Tail)>now;}).DistinctBy(b=>b.Id).Select(b=>new ZooRecording.RecordingActivity(b.Station,b.Title,b.End.AddSeconds(RecordingTiming.Current(b).Tail))).ToArray();
+    internal static ZooRecording.RecordingActivity[] RecordingActivities(IEnumerable<Booking> bookings,DateTimeOffset now)=>bookings.Where(b=>IsRecordingWindow(b,now)).DistinctBy(b=>b.Id).Select(b=>new ZooRecording.RecordingActivity(b.Station,b.Title,b.End.AddSeconds(RecordingTiming.Current(b).Tail))).ToArray();
     void FitReservationColumns(DataGridView grid)
     {
         if(_fittingReservationColumns||!grid.Columns.Contains("title")||grid.ClientSize.Width<100)return;
