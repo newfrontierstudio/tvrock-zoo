@@ -47,7 +47,7 @@ internal sealed partial class MainForm
                 if(b.Start.AddSeconds(RecordingTiming.Current(b).Head)<=clock().AddMinutes(2))throw new IOException("予約の開始が近づいたため停止しました。");
                 var fields=forms[b.Id];Exception? sendError=null;try{await get("regsch?"+string.Join("&",fields.Select(p=>Data.Encode(p.Key)+"="+Data.Encode(p.Value))));}catch(Exception e)when(e is HttpRequestException or TaskCanceledException){sendError=e;}
                 bool confirmed=false;for(int n=0;n<16;n++){await Task.Delay(250);var after=read();var row=after.SingleOrDefault(x=>x.Id==b.Id);if(row!=null&&row.Device==plan.Assignments[b.Id]&&row.Start==b.Start&&row.End==b.End&&row.Enabled==b.Enabled&&row.Title==b.Title&&row.Repeating==b.Repeating&&AllocationStamp(after.Where(x=>x.Id!=b.Id))==AllocationStamp(snapshot.Where(x=>x.Id!=b.Id))&&System.Text.Json.JsonSerializer.Serialize(row.Fields.Where(p=>p.Key!="DEVNO"))==System.Text.Json.JsonSerializer.Serialize(b.Fields.Where(p=>p.Key!="DEVNO"))){snapshot=after;confirmed=true;break;}}
-                if(!confirmed)throw new IOException("再配置の反映を確認できません。自動再送はしません。",sendError);applied.Add(b.Id);File.WriteAllText(Path.Combine(backup,"applied.json"),System.Text.Json.JsonSerializer.Serialize(applied));
+                if(!confirmed)throw new IOException("再配置の反映を確認できません。自動再送はしません。",sendError);applied.Add(b.Id);ZooStorage.DurableJson.Write(Path.Combine(backup,"applied.json"),System.Text.Json.JsonSerializer.Serialize(applied));
             }
         }
         catch(Exception error){throw new IOException($"{error.Message}\n再配置確認済み {applied.Count}/{changes.Count}件。TVRockの変更は一括保存ではないため、予約一覧を確認してください。新しい予約はまだ登録していません。",error);}

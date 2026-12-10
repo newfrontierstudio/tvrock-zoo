@@ -35,7 +35,7 @@ internal sealed partial class MainForm
             bool removed=false;
             foreach(var row in grid.Rows.Cast<DataGridViewRow>().ToArray()){
                 if(row.Tag is not Booking booking)continue;
-                if(!_includeFinishedBookings.Checked&&booking.End<=now){states.Remove(booking.Id);grid.Rows.Remove(row);removed=true;changed++;continue;}
+                if(!_includeFinishedBookings.Checked&&booking.End<=now&&!IsRecordingWindow(booking,now)){states.Remove(booking.Id);grid.Rows.Remove(row);removed=true;changed++;continue;}
                 bool recording=IsRecordingWindow(booking,now);
                 if(!states.TryGetValue(booking.Id,out bool previous)||previous!=recording){states[booking.Id]=recording;grid.InvalidateRow(row.Index);changed++;}
             }
@@ -44,7 +44,9 @@ internal sealed partial class MainForm
             if(removed){ApplyDatePartitions(grid);UpdateDisabledCaption();_engineStatus.Text=$"予約 {_nativeReservations.Rows.Count}件 / 録画: TVRock";}
         }
         if(changed>0)_schedule.Invalidate();
-        _recordingIndicator?.Update(RecordingActivities(_nativeBookings,now),"（予約時刻基準）");
+        var activities=RecordingActivities(_nativeBookings,now);
+        _recordingIndicator?.Update(activities,"（予約時刻基準）");
+        UpdateRecordingStatus(activities.Length);
         return changed;
     }
     internal static ZooRecording.RecordingActivity[] RecordingActivities(IEnumerable<Booking> bookings,DateTimeOffset now)=>bookings.Where(b=>IsRecordingWindow(b,now)).DistinctBy(b=>b.Id).Select(b=>new ZooRecording.RecordingActivity(b.Station,b.Title,b.End.AddSeconds(RecordingTiming.Current(b).Tail))).ToArray();

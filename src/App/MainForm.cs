@@ -104,7 +104,7 @@ internal sealed partial class MainForm : Form
         var menu = new ContextMenuStrip();
         var enabled = new ToolStripMenuItem("自動おすすめ予約（30分ごとに再評価）") { CheckOnClick = true, Checked = !File.Exists(Path.Combine(RecommendationHome, "recommend-disabled.txt")) };
         _recommendToggle.Checked = enabled.Checked;
-        void ShowMode() { _recommendToggle.Text = "自動おすすめ予約 " + (enabled.Checked ? "ON" : "OFF"); _recommendToggle.BackColor = enabled.Checked ? Color.FromArgb(218,238,228) : Color.FromArgb(231,238,247); _recommendToggle.FlatAppearance.CheckedBackColor=_recommendToggle.BackColor;_recommend.BackColor=_recommendToggle.BackColor;_recommend.ForeColor=Ink;_recommendTip.SetToolTip(_recommendToggle,$"検索条件・予約履歴からPC内で選定し、{RecommendationSummary()}を予約。OFFでも既存の予約は残ります。ChatGPTの設定ではありません。"); }
+        void ShowMode() { _recommendToggle.Text = "自動おすすめ予約 " + (enabled.Checked ? "ON" : "OFF"); _recommendToggle.BackColor = enabled.Checked ? Color.FromArgb(218,238,228) : Color.FromArgb(231,238,247); _recommendToggle.FlatAppearance.CheckedBackColor=_recommendToggle.BackColor;_recommendTip.SetToolTip(_recommendToggle,$"検索条件・予約履歴からPC内で選定し、{RecommendationSummary()}を予約。OFFでも既存の予約は残ります。ChatGPTの設定ではありません。"); }
         bool restoringMode = false;
         enabled.CheckedChanged += (_, _) => { if(restoringMode) return; try { RecommendationSwitch.Save(RecommendationHome,enabled.Checked); } catch(Exception error) { MessageBox.Show(this,error.Message,"おすすめ設定を保存できません"); restoringMode = true; enabled.Checked = !enabled.Checked; _recommendToggle.Checked = enabled.Checked; restoringMode = false; return; } _recommendToggle.Checked = enabled.Checked; ShowMode(); };
         _recommendToggle.CheckedChanged += (_, _) => { if(enabled.Checked != _recommendToggle.Checked) enabled.Checked = _recommendToggle.Checked; };
@@ -124,8 +124,8 @@ internal sealed partial class MainForm : Form
         try
         {
             var file = Path.Combine(RecommendationHome,"recommend-status.json");
-            if (!File.Exists(file)) { _recommendTip.SetToolTip(_recommend,$"検索条件・予約履歴からPC内で選定。{RecommendationSummary()}。右クリックで自動予約を停止できます。"); return; }
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            if (ZooStorage.DurableJson.ReadOptional(file) is not {} statusJson) { _recommendTip.SetToolTip(_recommend,$"検索条件・予約履歴からPC内で選定。{RecommendationSummary()}。右クリックで自動予約を停止できます。"); return; }
+            using var doc = System.Text.Json.JsonDocument.Parse(statusJson);
             var root = doc.RootElement;
             var message = root.GetProperty("message").GetString() ?? "";
             var stamp = root.GetProperty("time").GetString() ?? "";
@@ -135,6 +135,7 @@ internal sealed partial class MainForm : Form
             if(stamp!=_lastRecommendationStamp) LoadNativeReservations();
             _lastRecommendationStamp=stamp;
         }
+        catch(ZooStorage.DurableJsonRecoveryException error) { _recommendTip.SetToolTip(_recommend,error.Message); }
         catch(IOException) { }
         catch(System.Text.Json.JsonException) { }
     }
@@ -143,7 +144,7 @@ internal sealed partial class MainForm : Form
         if(!_recommend.Enabled||File.Exists(Path.Combine(RecommendationHome,"recommend-disabled.txt")))return;
         string file=Path.Combine(RecommendationHome,"recommend-state.json");var stamp=File.GetLastWriteTimeUtc(file);var now=DateTimeOffset.Now;
         if(now<_nextRecommendationAttempt&&stamp==_recommendationStateStamp)return;
-        try{if(File.Exists(file)){using var doc=System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));if(doc.RootElement.TryGetProperty("nextDue",out var due)&&due.ValueKind==System.Text.Json.JsonValueKind.String&&due.GetDateTimeOffset()>now){_nextRecommendationAttempt=due.GetDateTimeOffset();_recommendationStateStamp=stamp;return;}}_nextRecommendationAttempt=now.AddMinutes(30);await RunRecommendationsAsync(true);_recommendationStateStamp=File.GetLastWriteTimeUtc(file);}
+        try{if(ZooStorage.DurableJson.ReadOptional(file) is {} stateJson){using var doc=System.Text.Json.JsonDocument.Parse(stateJson);if(doc.RootElement.TryGetProperty("nextDue",out var due)&&due.ValueKind==System.Text.Json.JsonValueKind.String&&due.GetDateTimeOffset()>now){_nextRecommendationAttempt=due.GetDateTimeOffset();_recommendationStateStamp=stamp;return;}}_nextRecommendationAttempt=now.AddMinutes(30);await RunRecommendationsAsync(true);_recommendationStateStamp=File.GetLastWriteTimeUtc(file);}
         catch(Exception error){_nextRecommendationAttempt=now.AddMinutes(30);_recommendationStateStamp=stamp;Log("おすすめ自動実行を延期: "+error.Message);}
     }
     private async Task RunRecommendationsAsync(bool scheduled=false)
@@ -155,7 +156,7 @@ internal sealed partial class MainForm : Form
         {
             using var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(executable,scheduled?"--apply --scheduled":"--apply"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden,WorkingDirectory=Path.GetDirectoryName(executable)})!;
             await process.WaitForExitAsync();RefreshRecommendationStatus();
-            if(!scheduled && process.ExitCode!=0){string message="おすすめ処理を停止しました。";try{using var status=System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(RecommendationHome,"recommend-status.json")));message=status.RootElement.GetProperty("message").GetString()??message;}catch{}MessageBox.Show(this,message.Replace("\\n",Environment.NewLine),"おすすめ更新");}
+            if(!scheduled && process.ExitCode!=0){string message="おすすめ処理を停止しました。";try{using var status=System.Text.Json.JsonDocument.Parse(ZooStorage.DurableJson.Read(Path.Combine(RecommendationHome,"recommend-status.json")));message=status.RootElement.GetProperty("message").GetString()??message;}catch{}MessageBox.Show(this,message.Replace("\\n",Environment.NewLine),"おすすめ更新");}
         }
         catch(Exception error){if(scheduled)Log("おすすめ自動実行に失敗: "+error.Message);else MessageBox.Show(this,error.Message,"おすすめ更新");}
         finally{_recommend.Text="おすすめ更新";_recommend.Enabled=true;}
@@ -448,11 +449,11 @@ internal sealed partial class MainForm : Form
             try
             {
                 var file = Path.Combine(RecommendationHome,"ai-recommendations.json");
-                var entries = File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(await File.ReadAllTextAsync(file)) : System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>("[]");
+                var entries = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(ZooStorage.DurableJson.ReadOptional(file)??"[]");
                 if (entries.ValueKind != System.Text.Json.JsonValueKind.Array) throw new InvalidDataException("AIおすすめの記録形式が正しくありません。");
                 await browser.CoreWebView2.ExecuteScriptAsync("window.__tsAiRecommendations = " + entries.GetRawText() + ";");
                 var duplicateFile=Path.Combine(RecommendationHome,"duplicate-suppressions.json");
-                var suppressed=File.Exists(duplicateFile)?System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(await File.ReadAllTextAsync(duplicateFile)):System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>("[]");
+                var suppressed=System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(ZooStorage.DurableJson.ReadOptional(duplicateFile)??"[]");
                 if(suppressed.ValueKind==System.Text.Json.JsonValueKind.Array)
                     await browser.CoreWebView2.ExecuteScriptAsync("window.__tsDuplicateSuppressions = "+suppressed.GetRawText()+";");
                 using var resource = typeof(MainForm).Assembly.GetManifestResourceStream("TsScheduler.AiRecommendationUi.js");
