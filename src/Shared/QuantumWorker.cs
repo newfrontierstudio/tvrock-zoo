@@ -75,7 +75,7 @@ internal static class QuantumWorker
    if(node.ValueKind==JsonValueKind.Null)return null;
    return new QuantumCalibration(node.GetProperty("EtaScale").GetDouble(),node.GetProperty("HalfLifeDays").GetDouble(),node.GetProperty("LogLoss").GetDouble(),node.GetProperty("Samples").GetInt32());
   }
-  catch(Exception){return null;}
+  catch(Exception error) when(error is not QuantumStorageException){return null;}
  }
 
  internal static QuantumCalibration? TryCalibrateChaos(IReadOnlyList<CognitionBooking> bookings,DateTimeOffset now,QuantumCognitionOptions baseline)
@@ -90,7 +90,7 @@ internal static class QuantumWorker
    if(node.ValueKind==JsonValueKind.Null)return null;
    return new QuantumCalibration(node.GetProperty("EtaScale").GetDouble(),node.GetProperty("HalfLifeDays").GetDouble(),node.GetProperty("LogLoss").GetDouble(),node.GetProperty("Samples").GetInt32(),node.GetProperty("PrecessionDays").GetDouble(),node.GetProperty("DecoherenceHalfLifeDays").GetDouble());
   }
-  catch(Exception){return null;}
+  catch(Exception error) when(error is not QuantumStorageException){return null;}
  }
 
  static QuantumCalibration? WorkerCalibration(string type,IReadOnlyList<CognitionBooking> bookings,DateTimeOffset now,QuantumCognitionOptions baseline)
@@ -107,20 +107,22 @@ internal static class QuantumWorker
  {
   if(!CompareMode)return;
   try{QuantumCompareStats.RecordCalibration("grid",csharp,WorkerCalibration("calibrate",bookings,now,baseline));}
-  catch(Exception){QuantumCompareStats.RecordFailure();}
+  catch(Exception error) when(error is not QuantumStorageException){QuantumCompareStats.RecordFailure();}
  }
 
  internal static void CompareCalibrateChaos(IReadOnlyList<CognitionBooking> bookings,DateTimeOffset now,QuantumCognitionOptions baseline,QuantumCalibration? csharp)
  {
   if(!CompareMode)return;
   try{QuantumCompareStats.RecordCalibration("chaos",csharp,WorkerCalibration("calibrateChaos",bookings,now,baseline));}
-  catch(Exception){QuantumCompareStats.RecordFailure();}
+  catch(Exception error) when(error is not QuantumStorageException){QuantumCompareStats.RecordFailure();}
  }
 
  internal static object BookingJson(CognitionBooking b)=>new{id=b.Id,title=b.Title,station=b.Station,channelKey=b.ChannelKey,start=b.Start,end=b.End,startAdjustment=b.StartAdjustment,state=b.State,userSelected=b.UserSelected,userCancelled=b.UserCancelled,userActionAt=b.UserActionAt,userCancelledAt=b.UserCancelledAt,observedAt=b.ObservedAt,cancellationContext=b.CancellationContext,recommendationKey=b.RecommendationKey,recommendationCreatedAt=b.RecommendationCreatedAt,minimumDurationSuppressed=b.MinimumDurationSuppressed,registrationOrigin=b.RegistrationOrigin,importSourceKey=b.ImportSourceKey,searchRuleId=b.SearchRuleId};
  internal static object OptionsJson(QuantumCognitionOptions o)=>new{enabled=o.Enabled,weight=o.Weight,etaScale=o.EtaScale,halfLifeDays=o.HalfLifeDays,precessionDays=o.PrecessionDays,decoherenceHalfLifeDays=o.DecoherenceHalfLifeDays,busyRotationRadians=o.BusyRotationRadians,rivalryBoost=o.RivalryBoost};
  internal static object OptionsFileJson(QuantumCognitionOptions o)=>new{Enabled=o.Enabled,Weight=o.Weight,EtaScale=o.EtaScale,HalfLifeDays=o.HalfLifeDays,PrecessionDays=o.PrecessionDays,DecoherenceHalfLifeDays=o.DecoherenceHalfLifeDays,BusyRotationRadians=o.BusyRotationRadians,RivalryBoost=o.RivalryBoost};
 }
+
+internal sealed class QuantumStorageException(string message):IOException(message);
 
 internal sealed class QuantumWorkerSession:IQuantumEngine,IDisposable
 {
@@ -150,7 +152,11 @@ internal sealed class QuantumWorkerSession:IQuantumEngine,IDisposable
    if(line==null)throw new InvalidOperationException("量子ワーカーから応答がありません。");
    using var doc=JsonDocument.Parse(line);
    var root=doc.RootElement.Clone();
-   if(root.GetProperty("type").GetString()=="error")throw new InvalidOperationException("量子ワーカー: "+root.GetProperty("message").GetString());
+   if(root.GetProperty("type").GetString()=="error"){
+    string message="量子ワーカー: "+root.GetProperty("message").GetString();
+    if(root.TryGetProperty("code",out var code)&&code.GetString()=="durable-json-unrecoverable")throw new QuantumStorageException(message);
+    throw new InvalidOperationException(message);
+   }
    return root;
   }
  }
@@ -208,12 +214,12 @@ internal sealed class ComparingEngine:IQuantumEngine
  {
   var result=primary.Evaluate(show,classicalFactor);
   try{var other=shadow.Evaluate(show,classicalFactor);QuantumCompareStats.RecordEvaluate(Math.Abs(result.Factor-other.Factor),Math.Abs(result.Probability-other.Probability));}
-  catch(Exception){QuantumCompareStats.RecordFailure();}
+  catch(Exception error) when(error is not QuantumStorageException){QuantumCompareStats.RecordFailure();}
   return result;
  }
 }
 
 internal sealed class ResilientQuantumEngine(IQuantumEngine worker,IQuantumEngine fallback):IQuantumEngine {
  bool failed;
- public QuantumEvaluation Evaluate(Show show,double classicalFactor){if(!failed)try{return worker.Evaluate(show,classicalFactor);}catch{failed=true;QuantumCompareStats.RecordFailure();}return fallback.Evaluate(show,classicalFactor);}
+ public QuantumEvaluation Evaluate(Show show,double classicalFactor){if(!failed)try{return worker.Evaluate(show,classicalFactor);}catch(Exception error) when(error is not QuantumStorageException){failed=true;QuantumCompareStats.RecordFailure();}return fallback.Evaluate(show,classicalFactor);}
 }
