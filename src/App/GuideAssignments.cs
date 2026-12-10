@@ -19,11 +19,11 @@ internal sealed partial class MainForm
     string DriverCache=>Path.Combine(RecommendationHome,"guide-driver-map.json");
     void InitializeGuideAssignments()
     {
-        try{if(File.Exists(DriverCache))guideDrivers=JsonSerializer.Deserialize<Dictionary<int,string>>(File.ReadAllText(DriverCache))??[];}catch{}
+        try{if(ZooStorage.DurableJson.ReadOptional(DriverCache) is {} text)guideDrivers=JsonSerializer.Deserialize<Dictionary<int,string>>(text)??[];}catch{}
         _nativeTimer.Tick+=async(_,_)=>{
             if(driverRefreshBusy||DateTimeOffset.Now<nextDriverRefresh||_nativeBookings.Any(b=>b.Fields.ContainsKey("STUDIOSTATE")))return;
             driverRefreshBusy=true;nextDriverRefresh=DateTimeOffset.Now.AddMinutes(5);
-            try{var devices=Data.TunerDevices(await NativeGet("reg"));if(devices.Count==0)return;guideDrivers=MapGuideDrivers(Path.Combine(RockFolder,"dtv.ini"),devices);Directory.CreateDirectory(RecommendationHome);File.WriteAllText(DriverCache+".tmp",JsonSerializer.Serialize(guideDrivers));File.Move(DriverCache+".tmp",DriverCache,true);RenderSchedule();}catch{}finally{driverRefreshBusy=false;}
+            try{var devices=Data.TunerDevices(await NativeGet("reg"));if(devices.Count==0)return;guideDrivers=MapGuideDrivers(Path.Combine(RockFolder,"dtv.ini"),devices);Directory.CreateDirectory(RecommendationHome);ZooStorage.DurableJson.Write(DriverCache,JsonSerializer.Serialize(guideDrivers));RenderSchedule();}catch{}finally{driverRefreshBusy=false;}
         };
     }
     internal static Dictionary<int,string> MapGuideDrivers(string file,IReadOnlyDictionary<int,int> devices)

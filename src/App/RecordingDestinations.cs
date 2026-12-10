@@ -98,9 +98,9 @@ internal static class RecordingDestinations
     {
         try
         {
-            if (File.Exists(StorePath))
+            if (ZooStorage.DurableJson.ReadOptional(StorePath) is {} text)
             {
-                string text = File.ReadAllText(StorePath);
+
                 using var doc = JsonDocument.Parse(text);
                 if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
                 {
@@ -124,7 +124,7 @@ internal static class RecordingDestinations
             try { Save(initial); } catch { }
             return initial;
         }
-        catch { return MigrationFolders().Select(f => new RecordingDestination(f, RecordingDestinationFilter.Empty)).ToList(); }
+        catch (Exception error) when (error is not ZooStorage.DurableJsonRecoveryException) { return MigrationFolders().Select(f => new RecordingDestination(f, RecordingDestinationFilter.Empty)).ToList(); }
     }
 
     internal static void Save(List<RecordingDestination> items)

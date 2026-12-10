@@ -9,8 +9,8 @@ internal sealed class RuntimeConfiguration
     internal static string Home => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TVRockZoo");
     internal static string ConfigPath => Path.Combine(Home, "connection.json");
     private static RuntimeConfiguration? _current;
-    internal static RuntimeConfiguration Current => _current ??= File.Exists(ConfigPath)
-        ? JsonSerializer.Deserialize<RuntimeConfiguration>(File.ReadAllText(ConfigPath)) ?? new() : new();
+    internal static RuntimeConfiguration Current => _current ??= ZooStorage.DurableJson.ReadOptional(ConfigPath) is {} text
+        ? JsonSerializer.Deserialize<RuntimeConfiguration>(text) ?? new() : new();
     internal static Uri BaseUri => new(Current.TvRockUrl);
     internal static string NormalizeUrl(string text)
     {
@@ -40,9 +40,7 @@ internal sealed class RuntimeConfiguration
         if (Validate() is string error) throw new InvalidDataException(error);
         Directory.CreateDirectory(Home);
         if (!File.Exists(ConfigPath)) File.WriteAllText(Path.Combine(Home, "recommend-disabled.txt"), "off");
-        string temp = ConfigPath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temp, ConfigPath, true);
+        ZooStorage.DurableJson.Write(ConfigPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         // The active session keeps its original connection until restart.
     }
 }

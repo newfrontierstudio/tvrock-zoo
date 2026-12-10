@@ -78,12 +78,12 @@ internal sealed class ChaosComponent
  void EnsureLoaded()
  {
   if(loaded)return;loaded=true;
-  try{string path=pathProvider();if(!File.Exists(path))return;
-   var data=JsonSerializer.Deserialize<StateData>(ZooStorage.DurableJson.Read(path));
+  try{string path=pathProvider();if(ZooStorage.DurableJson.ReadOptional(path) is not {} text)return;
+   var data=JsonSerializer.Deserialize<StateData>(text);
    if(data?.Current==null)return;
    data.Current=Sanitize(data.Current);if(data.Previous!=null)data.Previous=Sanitize(data.Previous);
    state=data;fromFile=true;
-  }catch{state=new();}
+  }catch(Exception error) when(error is not ZooStorage.DurableJsonRecoveryException){state=new();}
  }
 
  void Persist(){try{ZooStorage.DurableJson.Write(pathProvider(),JsonSerializer.Serialize(state));fromFile=true;}catch{}}

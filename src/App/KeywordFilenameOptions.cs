@@ -44,13 +44,13 @@ internal static class RockKeywordFileNames
     {
         if(folder.StartsWith(@"\\"))throw new InvalidOperationException("別PCのTVRockのファイル名設定は、そのPCで変更してください。");
         RequireStopped();string path=Path.Combine(folder,"tvrock.key"),backup=Path.Combine(home,"filename-search-word-backup.json");
-        var previous=File.Exists(backup)?JsonSerializer.Deserialize<List<Original>>(File.ReadAllText(backup))??throw new InvalidDataException("ファイル名設定のバックアップを読めません。"):new List<Original>();
+        var previous=ZooStorage.DurableJson.ReadOptional(backup) is {} backupJson?JsonSerializer.Deserialize<List<Original>>(backupJson)??throw new InvalidDataException("ファイル名設定のバックアップを読めません。"):new List<Original>();
         byte[] before=File.ReadAllBytes(path);string text=Data.Cp932.GetString(before);if(!Data.Cp932.GetBytes(text).SequenceEqual(before))throw new InvalidDataException("検索条件の文字コードを確認できないため変更しません。");string format;
         using(var registry=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\TvRock"))format=registry?.GetValue("FNFORM") as string??"@TT@NB@SB";
         var plan=enabled?Enable(text,format,previous):(Text:Disable(text,previous),Originals:previous);
         Directory.CreateDirectory(home);
         // Save recovery information before changing the source; repeated ON remains idempotent.
-        if(enabled){File.WriteAllText(backup+".tmp",JsonSerializer.Serialize(plan.Originals));File.Move(backup+".tmp",backup,true);}
+        if(enabled){ZooStorage.DurableJson.Write(backup,JsonSerializer.Serialize(plan.Originals));}
         RequireStopped();if(!File.ReadAllBytes(path).SequenceEqual(before))throw new IOException("検索条件が更新されました。もう一度確認してください。");
         bool wasEnabled=KeywordFileNames.Enabled(home);KeywordFileNames.Save(home,enabled);
         try{byte[] after=Data.Cp932.GetBytes(plan.Text);if(!after.SequenceEqual(before)){

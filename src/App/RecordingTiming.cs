@@ -14,8 +14,8 @@ internal sealed class TimingSettings
         var once=Once.LastOrDefault(value=>value.Id==booking.Id);if(once!=null)return(once.Head,once.Tail);
         var rule=Rules.Where(value=>Matches(value,booking)).OrderBy(value=>value.Days==127?0:1).LastOrDefault();return rule==null?null:(rule.Head,rule.Tail);
     }
-    internal static TimingSettings Load(string path){if(!File.Exists(path))return new();var settings=JsonSerializer.Deserialize<TimingSettings>(File.ReadAllText(path))??new();settings.Rules=(settings.Rules??[]).Where(value=>value!=null&&!string.IsNullOrWhiteSpace(value.Station)&&!string.IsNullOrWhiteSpace(value.Series)&&Math.Abs((long)value.Head)<=3600&&Math.Abs((long)value.Tail)<=3600&&value.Days is >0 and <=127).ToList();settings.Once=(settings.Once??[]).Where(value=>value!=null&&!string.IsNullOrWhiteSpace(value.Id)&&Math.Abs((long)value.Head)<=3600&&Math.Abs((long)value.Tail)<=3600).ToList();return settings;}
-    internal void Save(string path){Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path+".tmp",JsonSerializer.Serialize(this));File.Move(path+".tmp",path,true);}
+    internal static TimingSettings Load(string path){if(ZooStorage.DurableJson.ReadOptional(path) is not {} pathJson)return new();var settings=JsonSerializer.Deserialize<TimingSettings>(pathJson)??new();settings.Rules=(settings.Rules??[]).Where(value=>value!=null&&!string.IsNullOrWhiteSpace(value.Station)&&!string.IsNullOrWhiteSpace(value.Series)&&Math.Abs((long)value.Head)<=3600&&Math.Abs((long)value.Tail)<=3600&&value.Days is >0 and <=127).ToList();settings.Once=(settings.Once??[]).Where(value=>value!=null&&!string.IsNullOrWhiteSpace(value.Id)&&Math.Abs((long)value.Head)<=3600&&Math.Abs((long)value.Tail)<=3600).ToList();return settings;}
+    internal void Save(string path){Directory.CreateDirectory(Path.GetDirectoryName(path)!);ZooStorage.DurableJson.Write(path,JsonSerializer.Serialize(this));}
 }
 
 internal static class RecordingTiming

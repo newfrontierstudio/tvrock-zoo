@@ -8,9 +8,9 @@ internal sealed record GestureOptions
     internal static readonly string[] Commands=["None","Back","Forward","Refresh"];
     internal static GestureOptions Load(string home)
     {
-        try{var options=JsonSerializer.Deserialize<GestureOptions>(File.ReadAllText(Path.Combine(home,"gesture-options.json")))??new();if(options.Actions==null)return new();if(!options.Actions.ContainsKey("Vertical"))options.Actions["Vertical"]=options.Actions.GetValueOrDefault("UpDown",options.Actions.GetValueOrDefault("Up","Refresh"));return options with{Actions=Directions.ToDictionary(d=>d,d=>options.Actions.TryGetValue(d,out var action)&&Commands.Contains(action)?action:"None")};}catch{return new();}
+        try{if(ZooStorage.DurableJson.ReadOptional(Path.Combine(home,"gesture-options.json")) is not {} text)return new();var options=JsonSerializer.Deserialize<GestureOptions>(text)??new();if(options.Actions==null)return new();if(!options.Actions.ContainsKey("Vertical"))options.Actions["Vertical"]=options.Actions.GetValueOrDefault("UpDown",options.Actions.GetValueOrDefault("Up","Refresh"));return options with{Actions=Directions.ToDictionary(d=>d,d=>options.Actions.TryGetValue(d,out var action)&&Commands.Contains(action)?action:"None")};}catch(Exception error) when(error is not ZooStorage.DurableJsonRecoveryException){return new();}
     }
-    internal void Save(string home){Directory.CreateDirectory(home);string file=Path.Combine(home,"gesture-options.json");File.WriteAllText(file+".tmp",JsonSerializer.Serialize(this));File.Move(file+".tmp",file,true);}
+    internal void Save(string home){Directory.CreateDirectory(home);string file=Path.Combine(home,"gesture-options.json");ZooStorage.DurableJson.Write(file,JsonSerializer.Serialize(this));}
     internal string ActionFor(string direction)=>Enabled?Actions.GetValueOrDefault(direction,"None"):"None";
 }
 internal sealed partial class MainForm

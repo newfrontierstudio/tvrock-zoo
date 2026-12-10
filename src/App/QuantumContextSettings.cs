@@ -6,7 +6,7 @@ internal sealed partial class MainForm
  DateTime cognitionStamp;
  void RefreshCognitionSnapshot(){
   var stamp=File.GetLastWriteTimeUtc(Path.Combine(RockFolder,"tvrock.sch"));if(stamp==cognitionStamp)return;
-  try{var before=CognitionHistory.Load(RecommendationHome);string path=Path.Combine(RecommendationHome,"ai-recommendations.json");var known=File.Exists(path)?JsonSerializer.Deserialize<List<Recommendation>>(File.ReadAllText(path),CognitionHistory.Json)??[]:[];var rows=CognitionHistory.Reconcile(RecommendationHome,_nativeBookings,known,CognitionHistory.ReadState(RecommendationHome),DateTimeOffset.Now);cognitionStamp=stamp;if(before.Count>0&&(rows.Any(r=>r.UserCancelled&&!before.Any(b=>b.Id==r.Id&&b.Start==r.Start&&b.UserCancelled))||rows.Any(r=>r.RecommendationKey.Length==0&&!before.Any(b=>b.Id==r.Id&&b.Start==r.Start))))CognitionHistory.Schedule(RecommendationHome,DateTimeOffset.Now.AddMinutes(2));}
+  try{var before=CognitionHistory.Load(RecommendationHome);string path=Path.Combine(RecommendationHome,"ai-recommendations.json");var known=ZooStorage.DurableJson.ReadOptional(path) is {} pathJson?JsonSerializer.Deserialize<List<Recommendation>>(pathJson,CognitionHistory.Json)??[]:[];var rows=CognitionHistory.Reconcile(RecommendationHome,_nativeBookings,known,CognitionHistory.ReadState(RecommendationHome),DateTimeOffset.Now);cognitionStamp=stamp;if(before.Count>0&&(rows.Any(r=>r.UserCancelled&&!before.Any(b=>b.Id==r.Id&&b.Start==r.Start&&b.UserCancelled))||rows.Any(r=>r.RecommendationKey.Length==0&&!before.Any(b=>b.Id==r.Id&&b.Start==r.Start))))CognitionHistory.Schedule(RecommendationHome,DateTimeOffset.Now.AddMinutes(2));}
   catch(Exception error){Log("推薦履歴の照合を保留: "+error.Message);}
  }
  void AddQuantumSettings(FlowLayoutPanel body){

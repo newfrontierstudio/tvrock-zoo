@@ -18,7 +18,7 @@ internal sealed class WikiRelatedness
  internal static async Task<List<WikiTerm>> LoadAsync(string home,IReadOnlyList<string> rules)
  {
   string path=Path.Combine(home,"wiki-related-cache.json");Dictionary<string,Cached> cache;
-  try{cache=File.Exists(path)?JsonSerializer.Deserialize<Dictionary<string,Cached>>(DurableJson.Read(path))??new():new();}catch{cache=new();}
+  try{cache=ZooStorage.DurableJson.ReadOptional(path) is {} pathJson?JsonSerializer.Deserialize<Dictionary<string,Cached>>(pathJson)??new():new();}catch(Exception error) when(error is not ZooStorage.DurableJsonRecoveryException){cache=new();}
   var result=new List<WikiTerm>();int fetched=0;using var budget=new CancellationTokenSource(TimeSpan.FromSeconds(20));
   foreach(string original in rules.Distinct()){
    string query=Query(original);if(query.Length<2||query.Length>80)continue;

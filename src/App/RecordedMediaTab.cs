@@ -227,5 +227,5 @@ internal sealed class RecordedMediaView:UserControl
         catch(OperationCanceledException){if(!IsDisposed){progress.Text="変換を中止しました。元TSは残しています。";totalRemaining.Text="";foreach(var job in jobs.Where(j=>j.State=="中止"))FileProgress(job.Input,"変換中止");}}
         finally{SaveQueue();batch.Dispose();batch=null;if(!IsDisposed){cancel.Enabled=false;encoder.Enabled=bitrate.Enabled=true;SelectionStatus();await Reload(false);}}
     }
-    void SaveQueue(){Directory.CreateDirectory(home());string path=Path.Combine(home(),"media-conversion-queue.json");File.WriteAllText(path+".tmp",JsonSerializer.Serialize(jobs,new JsonSerializerOptions{WriteIndented=true}));File.Move(path+".tmp",path,true);}
+    void SaveQueue(){Directory.CreateDirectory(home());string path=Path.Combine(home(),"media-conversion-queue.json");ZooStorage.DurableJson.Write(path,JsonSerializer.Serialize(jobs,new JsonSerializerOptions{WriteIndented=true}));}
 }

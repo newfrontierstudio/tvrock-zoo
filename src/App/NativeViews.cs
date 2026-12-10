@@ -125,7 +125,7 @@ internal sealed partial class MainForm
             int first=Math.Max(0,_nativeReservations.FirstDisplayedScrollingRowIndex);
             string? firstId=first<_nativeReservations.Rows.Count?(_nativeReservations.Rows[first].Tag as Booking)?.Id:null;
             _nativeBookings=Data.Bookings(Path.Combine(RockFolder,"tvrock.sch"));RefreshCognitionSnapshot();
-            var file=Path.Combine(RecommendationHome,"ai-recommendations.json");_nativeAi=File.Exists(file)?JsonSerializer.Deserialize<List<AiEntry>>(File.ReadAllText(file),NativeJson)??[]:[];
+            var file=Path.Combine(RecommendationHome,"ai-recommendations.json");_nativeAi=ZooStorage.DurableJson.ReadOptional(file) is {} fileJson?JsonSerializer.Deserialize<List<AiEntry>>(fileJson,NativeJson)??[]:[];
             string displayStamp=ReservationDisplayFingerprint(_nativeBookings,_nativeAi);
             if(!force&&displayStamp==_reservationDisplayStamp){_reservationReadStamp=ReservationStamp();return;}
             _nativeReservations.Rows.Clear();
@@ -170,7 +170,7 @@ internal sealed partial class MainForm
     {
         string cache=Path.Combine(RecommendationHome,"guide-cache-v3.json");
         try {
-            if(File.Exists(cache)){var saved=JsonSerializer.Deserialize<GuideCache>(File.ReadAllText(cache),NativeJson);if(saved!=null){_nativeShows=saved.Shows;_nativeGuideStamp=saved.Fetched.ToLocalTime().ToString("MM/dd HH:mm");if(saved.Fetched.AddHours(6)>DateTimeOffset.Now)_nextGuideAttempt=saved.Fetched.AddHours(6);}}
+            if(ZooStorage.DurableJson.ReadOptional(cache) is {} cacheJson){var saved=JsonSerializer.Deserialize<GuideCache>(cacheJson,NativeJson);if(saved!=null){_nativeShows=saved.Shows;_nativeGuideStamp=saved.Fetched.ToLocalTime().ToString("MM/dd HH:mm");if(saved.Fetched.AddHours(6)>DateTimeOffset.Now)_nextGuideAttempt=saved.Fetched.AddHours(6);}}
             else {
                 string history=Path.Combine(RecommendationHome,"recommend-history");var dirs=Directory.Exists(history)?Directory.GetDirectories(history).OrderDescending().ToArray():[];
                 var folder=dirs.FirstOrDefault(d=>Enumerable.Range(0,32).All(i=>File.Exists(Path.Combine(d,$"guide-{i*6}.html"))));
@@ -182,7 +182,7 @@ internal sealed partial class MainForm
             foreach(string station in _nativeShows.Select(s=>s.Station).Distinct())if(!_nativeStation.Items.Contains(station))_nativeStation.Items.Add(station);RenderNativeGuide();UpdateKeywordCandidates();
         }catch(Exception e){_nativeStatus.Text="保存済み番組表を読み込めません: "+e.Message;}
     }
-    void SaveNativeCache(DateTimeOffset fetched){Directory.CreateDirectory(RecommendationHome);var path=Path.Combine(RecommendationHome,"guide-cache-v3.json");File.WriteAllText(path+".tmp",JsonSerializer.Serialize(new GuideCache(fetched,_nativeShows),NativeJson));File.Move(path+".tmp",path,true);}
+    void SaveNativeCache(DateTimeOffset fetched){Directory.CreateDirectory(RecommendationHome);var path=Path.Combine(RecommendationHome,"guide-cache-v3.json");ZooStorage.DurableJson.Write(path,JsonSerializer.Serialize(new GuideCache(fetched,_nativeShows),NativeJson));}
     void RenderNativeGuide()
     {
         if(_nativeGuide.Columns.Count==0)return;

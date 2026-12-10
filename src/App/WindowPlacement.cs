@@ -31,14 +31,14 @@ internal sealed partial class MainForm
             var bounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
             if(bounds.Width<=0||bounds.Height<=0)return;
             var data=new WindowPlacement{X=bounds.X,Y=bounds.Y,Width=bounds.Width,Height=bounds.Height,Maximized=(WindowState==FormWindowState.Minimized?_lastNonMinimizedState:WindowState)==FormWindowState.Maximized};
-            Directory.CreateDirectory(Path.GetDirectoryName(WindowPlacementFile)!);File.WriteAllText(WindowPlacementFile+".tmp",JsonSerializer.Serialize(data));File.Move(WindowPlacementFile+".tmp",WindowPlacementFile,true);
+            Directory.CreateDirectory(Path.GetDirectoryName(WindowPlacementFile)!);ZooStorage.DurableJson.Write(WindowPlacementFile,JsonSerializer.Serialize(data));
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException){Log("ウィンドウ位置の保存: "+e.Message);}
     }
     void RestoreWindowPlacement()
     {
         try {
-            if(!File.Exists(WindowPlacementFile))return;
-            var data=JsonSerializer.Deserialize<WindowPlacement>(File.ReadAllText(WindowPlacementFile));if(data==null||data.Width<=0||data.Height<=0)return;
+            if(ZooStorage.DurableJson.ReadOptional(WindowPlacementFile) is not {} text)return;
+            var data=JsonSerializer.Deserialize<WindowPlacement>(text);if(data==null||data.Width<=0||data.Height<=0)return;
             var bounds=new Rectangle(data.X,data.Y,data.Width,data.Height);var area=Screen.FromRectangle(bounds).WorkingArea;
             StartPosition=FormStartPosition.Manual;Bounds=FitWindowToArea(bounds,area,MinimumSize);
             _lastNonMinimizedState=data.Maximized?FormWindowState.Maximized:FormWindowState.Normal;WindowState=_lastNonMinimizedState;

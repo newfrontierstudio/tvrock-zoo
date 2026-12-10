@@ -24,7 +24,7 @@ internal sealed class SatliteRejections
     readonly string path;readonly List<Entry> entries;
     internal SatliteRejections(string home){path=Path.Combine(home,"satlite-rejections.json");entries=Load();}
     internal int Count=>entries.Count(e=>e.ReleasedAt==null||e.RejectedAt>e.ReleasedAt);
-    List<Entry> Load(){try{return File.Exists(path)?JsonSerializer.Deserialize<List<Entry>>(DurableJson.Read(path))??[]:[];}catch{return[];}}
+    List<Entry> Load(){try{return ZooStorage.DurableJson.ReadOptional(path) is {} pathJson?JsonSerializer.Deserialize<List<Entry>>(pathJson)??[]:[];}catch(Exception error) when(error is not ZooStorage.DurableJsonRecoveryException){return[];}}
     void Save(){try{DurableJson.Write(path,JsonSerializer.Serialize(entries));}catch{}}
 
     // A rejection is: a Satlite booking (carries a recommendation key) that
