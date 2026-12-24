@@ -8,6 +8,7 @@ internal sealed partial class MainForm
         if(key.Fields?.TryGetValue("STUDIOMINPROGRAMSECONDS",out string? threshold)==true){if(!int.TryParse(threshold,out int seconds)||seconds is <0 or >599999)throw new InvalidDataException("番組の長さの設定を確認してください。");if(seconds>0&&(show.End-show.Start).TotalSeconds<=seconds)return false;}
         if (!stationAlreadyMatched && key.Stations.Length > 0 && !key.Stations.Split(" / ").Any(station=>Data.SameStation(station,show.Station))) return false;
         if (key.Days.Length > 0 && !key.Days.Contains("日月火水木金土"[(int)show.Start.DayOfWeek])) return false;
+        if (!KeywordPatternRule.FromFields(key.Fields).Matches(show.Start)) return false;
         if (!MatchesQuery(show,key.Title)) return false;
         return MatchesQuery(show with { Title=show.Description },key.Detail);
     }

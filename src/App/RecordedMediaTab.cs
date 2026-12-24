@@ -55,6 +55,7 @@ internal sealed class RecordedMediaView:UserControl
         var top=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(10),WrapContents=true};Button selectAll=Button("全選択"),refresh=Button("一覧を更新"),choose=Button("フォルダーを選ぶ"),addTools=Button("再生・変換の部品を追加");
         choose.Visible=allowChoose;
         top.Controls.AddRange([pathLabel,choose,addTools,Label("並び替え"),sort,direction,selectAll,refresh,status]);
+        var inspect=Button("選択ファイルを検査");inspect.Click+=async(_,_)=>{inspect.Enabled=false;try{progress.Text=await Task.Run(()=>TsInspectLog.InspectFiles(selected.ToArray()));}catch(Exception e){progress.Text=e.Message;}finally{inspect.Enabled=true;}};top.Controls.Add(inspect);
         var bottom=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(10),FlowDirection=FlowDirection.TopDown,WrapContents=false};
         bottom.Controls.Add(Label("MP4（AV1）バッチ変換"));var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=true,MaximumSize=new Size(1200,0)};actions.Controls.AddRange([Label("ビットレート（一括）"),bitrate,encoder,convert,cancel]);bottom.Controls.Add(actions);
         bottom.Controls.Add(Label("元のサイズ・FPSを維持 ／ 元TSは残す ／ 音声AAC・放送字幕とデータ放送は変換対象外"));var totals=new FlowLayoutPanel{AutoSize=true,WrapContents=true};totals.Controls.AddRange([progress,totalRemaining]);bottom.Controls.Add(totals);cancel.Enabled=false;

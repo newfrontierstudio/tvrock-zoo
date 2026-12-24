@@ -9,6 +9,8 @@ internal sealed class DisplayOptions
     public bool UpdateNotifications {get;set;}
     public bool BroadcastSymbols {get;set;}
     public bool ManualTunerSelection {get;set;}
+    public bool InspectLogEnabled {get;set;}
+    public string? InspectLogFolder {get;set;}
     public int PaletteRevision {get;set;}
     public Dictionary<string,string> StationNames {get;set;}=[];
     public Dictionary<string,int> StationColumnWidths {get;set;}=[];
@@ -48,6 +50,7 @@ internal sealed partial class MainForm
         InitializeRecordingDestinations(DetailSection(body,"録画先","録画済み一覧で表示するフォルダーを、優先順位つきで管理します。録画そのものの保存先は、TVRockのチューナー設定（RECPATH）で決まります。"));
         InitializeRecommendationSettings(DetailSection(body,"Satlite","上限は次回の選定から適用します。既存の予約は減らしません。"));
         InitializeTsRenameSupport(DetailSection(body,"TsRename連携","録画後のファイル名変更に使う外部ツールの設定を確認します。"));
+        InitializeInspectLogSettings(DetailSection(body,"検査ログ","録画済みTSのパケット検査結果を出します。初期値はOFFです。"));
         InitializeDiagnosticLogging(DetailSection(body,"診断","問題を調べるためのログ設定です。"));
         InitializeStationColorEditor(appearance);InitializeGestureOptions(appearance);InitializeUpdateNotifications(DetailSection(body,"アップデート","更新通知は初期OFFです。"));StyleControls(body);_detailLanding.SizeChanged+=(_,_)=>FitDetailIndex();FitDetailIndex();BuildModernDetails(body);
         ApplyDisplayOptions();

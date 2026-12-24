@@ -70,8 +70,8 @@ internal sealed partial class MainForm
         var keySearch=new Button{Text="検索ワードで探す",AutoSize=true};keySearch.Click+=(_,_)=>SearchNativeKeyword();
         var keyAdd=new Button{Text="新規追加",AutoSize=true,BackColor=Color.FromArgb(207,231,235),UseVisualStyleBackColor=false};keyAdd.Click+=async(_,_)=>await OpenNativeLegacy("kws");
         var keyEdit=new Button{Text="条件を編集",AutoSize=true};keyEdit.Click+=async(_,_)=>{if(_nativeKeywords.CurrentRow?.Tag is KeywordEntry k)await OpenNativeLegacy("kwl?i="+Uri.EscapeDataString(k.Id));};
-        InitializeConsult(keybar);keybar.Controls.AddRange([keySearch,keyAdd,keyEdit]); keysPage.Controls.Add(_nativeKeywords);keysPage.Controls.Add(keybar);
-        Col(_nativeKeywords,"order","優先度",75);Col(_nativeKeywords,"enabled","状態",65);Col(_nativeKeywords,"title","検索ワード",330);Col(_nativeKeywords,"detail","詳細条件",220);Col(_nativeKeywords,"station","局",180);Col(_nativeKeywords,"days","曜日",130);Col(_nativeKeywords,"hours","時間",100);Col(_nativeKeywords,"candidates","取得済み番組表内の候補",340,true);
+        var keyPattern=new Button{Text="パターン",AutoSize=true};keyPattern.Click+=(_,_)=>{if(_nativeKeywords.CurrentRow?.Tag is KeywordEntry k)ShowKeywordPattern(k);};InitializeConsult(keybar);keybar.Controls.AddRange([keySearch,keyAdd,keyEdit,keyPattern]); keysPage.Controls.Add(_nativeKeywords);keysPage.Controls.Add(keybar);
+        Col(_nativeKeywords,"order","優先度",75);Col(_nativeKeywords,"enabled","状態",65);Col(_nativeKeywords,"title","検索ワード",330);Col(_nativeKeywords,"detail","詳細条件",220);Col(_nativeKeywords,"station","局",180);Col(_nativeKeywords,"days","曜日",130);Col(_nativeKeywords,"hours","時間",100);Col(_nativeKeywords,"candidates","取得済み番組表内の候補",340,true);Col(_nativeKeywords,"pattern","パターン",110);
         _nativeKeywords.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0&&_nativeKeywords.Rows[e.RowIndex].Tag is KeywordEntry k)await OpenNativeLegacy("kwl?i="+Uri.EscapeDataString(k.Id));};
         foreach(var g in new[]{_nativeReservations,_nativeGuide,_nativeKeywords}) { g.DefaultCellStyle.Font=new Font("Meiryo UI",10);g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(243,247,252);g.ColumnHeaderMouseClick+=(_,e)=>SortNativeGrid(g,e.ColumnIndex); }
         InitializeReadableDesign(toolbar);
@@ -88,7 +88,7 @@ internal sealed partial class MainForm
         foreach(var grid in new[]{_nativeReservations,_disabledReservations,_nativeGuide,_nativeKeywords})grid.CellFormatting+=(_,e)=>{if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="station"&&e.Value is string text)e.Value=text.Replace("MX1","MX");};
         _nativeStation.FormattingEnabled=true;
         _nativeStation.Format+=(_,e)=>{if(e.ListItem is string text)e.Value=text.Replace("MX1","MX");};
-        _nativeTimer.Tick+=async(_,_)=>{if(ReservationStamp()!=_reservationReadStamp)LoadNativeReservations(false);RefreshReservationClock(DateTimeOffset.Now);await EnforceRecordingTiming();if(DateTimeOffset.Now>=_nextGuideAttempt&&!_guideRefreshing){_nextGuideAttempt=DateTimeOffset.Now.AddMinutes(30);await RefreshNativeGuide();}};_nativeTimer.Start();
+        _nativeTimer.Tick+=async(_,_)=>{if(ReservationStamp()!=_reservationReadStamp)LoadNativeReservations(false);RefreshReservationClock(DateTimeOffset.Now);await EnforceRecordingTiming();await EnforceKeywordPattern();if(DateTimeOffset.Now>=_nextGuideAttempt&&!_guideRefreshing){_nextGuideAttempt=DateTimeOffset.Now.AddMinutes(30);await RefreshNativeGuide();}};_nativeTimer.Start();
     }
     static readonly Dictionary<DataGridView,(int Column,bool Desc)> NativeSort=[];
     static void SortNativeGrid(DataGridView grid,int index)
@@ -100,7 +100,7 @@ internal sealed partial class MainForm
     internal static List<KeywordEntry> ReadKeywords(string path)
     {
         var result=new List<KeywordEntry>();var fields=new Dictionary<string,string>();int order=0;
-        void Add(){if(!fields.ContainsKey("SEARCHID"))return;var stations=fields.Where(p=>p.Key.StartsWith("STATION")).Select(p=>p.Value);int.TryParse(fields.GetValueOrDefault("WEEK"),out int days);string week=string.Join("",Enumerable.Range(0,7).Where(i=>(days&(1<<i))!=0).Select(i=>"日月火水木金土"[i]));result.Add(new(order,fields["SEARCHID"],fields.GetValueOrDefault("VALIDATE")=="1",fields.GetValueOrDefault("TWORD", ""),fields.GetValueOrDefault("DWORD", ""),string.Join(" / ",stations),week,$"{fields.GetValueOrDefault("STHOUR")}:00 / {fields.GetValueOrDefault("DRHOUR")}時間"));}
+        void Add(){if(!fields.ContainsKey("SEARCHID"))return;var stations=fields.Where(p=>p.Key.StartsWith("STATION")).Select(p=>p.Value);int.TryParse(fields.GetValueOrDefault("WEEK"),out int days);string week=string.Join("",Enumerable.Range(0,7).Where(i=>(days&(1<<i))!=0).Select(i=>"日月火水木金土"[i]));result.Add(new(order,fields["SEARCHID"],fields.GetValueOrDefault("VALIDATE")=="1",fields.GetValueOrDefault("TWORD", ""),fields.GetValueOrDefault("DWORD", ""),string.Join(" / ",stations),week,$"{fields.GetValueOrDefault("STHOUR")}:00 / {fields.GetValueOrDefault("DRHOUR")}時間",new Dictionary<string,string>(fields)));}
         foreach(string raw in File.ReadLines(path,Data.Cp932)){var line=raw.TrimEnd('\r');var m=Regex.Match(line,@"^\[KEYWORD(\d+)\]$");if(m.Success){Add();fields=[];order=int.Parse(m.Groups[1].Value)+1;}else{int eq=line.IndexOf('=');if(eq>0)fields[line[..eq]]=line[(eq+1)..];}}Add();return result;
     }
     void LoadNativeData()
@@ -109,8 +109,8 @@ internal sealed partial class MainForm
             using var redraw=((StableGrid)_nativeKeywords).Freeze();
             var prior=_nativeKeywords.Rows.Cast<DataGridViewRow>().Where(r=>r.Tag is KeywordEntry).GroupBy(r=>((KeywordEntry)r.Tag!).Id).ToDictionary(g=>g.Key,g=>(g.First().Cells["candidates"].Value,g.First().Cells["candidates"].ToolTipText));
             var known=Data.Tuners(Path.Combine(RockFolder,"dtv.ini")).Stations.Values.Where(n=>n.Length>0).Distinct().ToArray();
-            _nativeKeys=ReadKeywords(Path.Combine(RockFolder,"tvrock.key"));_nativeKeywords.Rows.Clear();
-            foreach(var k in _nativeKeys){var targets=k.Stations.Length==0?known:k.Stations.Split(" / ",StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();int i=_nativeKeywords.Rows.Add(k.Order,k.Enabled?"有効":"無効",k.Title,k.Detail,targets.Length==1?targets[0]:targets.Length+"局",k.Days.Length>=5?"毎日":k.Days,k.Hours);var row=_nativeKeywords.Rows[i];row.Tag=k;if(prior.TryGetValue(k.Id,out var saved)){row.Cells["candidates"].Value=saved.Value;row.Cells["candidates"].ToolTipText=saved.ToolTipText;}row.Cells[4].ToolTipText=string.Join(" / ",targets);row.Cells[5].ToolTipText=k.Days;row.Cells[4].Style.ForeColor=StationColor(k.Stations);}
+            _nativeKeys=ReadKeywords(Path.Combine(RockFolder,"tvrock.key"));ApplyKeywordPatterns(_nativeKeys);_nativeKeywords.Rows.Clear();
+            foreach(var k in _nativeKeys){var targets=k.Stations.Length==0?known:k.Stations.Split(" / ",StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();int i=_nativeKeywords.Rows.Add(k.Order,k.Enabled?"有効":"無効",k.Title,k.Detail,targets.Length==1?targets[0]:targets.Length+"局",k.Days.Length>=5?"毎日":k.Days,k.Hours,null,KeywordPatternRule.FromFields(k.Fields).Label);var row=_nativeKeywords.Rows[i];row.Tag=k;if(prior.TryGetValue(k.Id,out var saved)){row.Cells["candidates"].Value=saved.Value;row.Cells["candidates"].ToolTipText=saved.ToolTipText;}row.Cells[4].ToolTipText=string.Join(" / ",targets);row.Cells[5].ToolTipText=k.Days;row.Cells[4].Style.ForeColor=StationColor(k.Stations);}
             _nativeKeywords.CurrentCell=null;_nativeKeywords.ClearSelection();
             LoadNativeReservations();LoadNativeGuideCache();
         } catch(Exception e){_engineStatus.Text="読み込み失敗: "+e.Message;}
