@@ -26,7 +26,7 @@ internal static class Zoo137Tests
         var result=TsInspectLog.Inspect(ts);
         Check(result.Packets==5&&result.NullPackets==1&&result.Tei==1&&result.CcDiscontinuities==1&&result.SyncErrors==0,"ts inspect counts");
         string log=TsInspectLog.WriteLog(ts,"");
-        Check(log==ts+".inspect.log"&&File.ReadAllText(log).Contains("cc_discontinuities=1"),"inspect log same folder");
+        Check(log==Path.Combine(root,"inspect-logs","dummy.ts.inspect.log")&&File.ReadAllText(log).Contains("cc_discontinuities=1"),"inspect log default subfolder");
         string other=Path.Combine(root,"logs");
         Check(TsInspectLog.WriteLog(ts,other)==Path.Combine(other,"dummy.ts.inspect.log"),"inspect log folder");
         Console.WriteLine("PASS Zoo 1.3.7 pattern + inspect log");

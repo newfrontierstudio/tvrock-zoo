@@ -88,7 +88,7 @@ internal sealed partial class MainForm
         foreach(var grid in new[]{_nativeReservations,_disabledReservations,_nativeGuide,_nativeKeywords})grid.CellFormatting+=(_,e)=>{if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="station"&&e.Value is string text)e.Value=text.Replace("MX1","MX");};
         _nativeStation.FormattingEnabled=true;
         _nativeStation.Format+=(_,e)=>{if(e.ListItem is string text)e.Value=text.Replace("MX1","MX");};
-        _nativeTimer.Tick+=async(_,_)=>{if(ReservationStamp()!=_reservationReadStamp)LoadNativeReservations(false);RefreshReservationClock(DateTimeOffset.Now);await EnforceRecordingTiming();await EnforceKeywordPattern();if(DateTimeOffset.Now>=_nextGuideAttempt&&!_guideRefreshing){_nextGuideAttempt=DateTimeOffset.Now.AddMinutes(30);await RefreshNativeGuide();}};_nativeTimer.Start();
+        _nativeTimer.Tick+=async(_,_)=>{if(ReservationStamp()!=_reservationReadStamp)LoadNativeReservations(false);RefreshReservationClock(DateTimeOffset.Now);await EnforceRecordingTiming();await EnforceKeywordPattern();await EnforceCancelledBroadcast();if(DateTimeOffset.Now>=_nextGuideAttempt&&!_guideRefreshing){_nextGuideAttempt=DateTimeOffset.Now.AddMinutes(30);await RefreshNativeGuide();}};_nativeTimer.Start();
     }
     static readonly Dictionary<DataGridView,(int Column,bool Desc)> NativeSort=[];
     static void SortNativeGrid(DataGridView grid,int index)
@@ -110,7 +110,7 @@ internal sealed partial class MainForm
             var prior=_nativeKeywords.Rows.Cast<DataGridViewRow>().Where(r=>r.Tag is KeywordEntry).GroupBy(r=>((KeywordEntry)r.Tag!).Id).ToDictionary(g=>g.Key,g=>(g.First().Cells["candidates"].Value,g.First().Cells["candidates"].ToolTipText));
             var known=Data.Tuners(Path.Combine(RockFolder,"dtv.ini")).Stations.Values.Where(n=>n.Length>0).Distinct().ToArray();
             _nativeKeys=ReadKeywords(Path.Combine(RockFolder,"tvrock.key"));ApplyKeywordPatterns(_nativeKeys);_nativeKeywords.Rows.Clear();
-            foreach(var k in _nativeKeys){var targets=k.Stations.Length==0?known:k.Stations.Split(" / ",StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();int i=_nativeKeywords.Rows.Add(k.Order,k.Enabled?"有効":"無効",k.Title,k.Detail,targets.Length==1?targets[0]:targets.Length+"局",k.Days.Length>=5?"毎日":k.Days,k.Hours,null,KeywordPatternRule.FromFields(k.Fields).Label);var row=_nativeKeywords.Rows[i];row.Tag=k;if(prior.TryGetValue(k.Id,out var saved)){row.Cells["candidates"].Value=saved.Value;row.Cells["candidates"].ToolTipText=saved.ToolTipText;}row.Cells[4].ToolTipText=string.Join(" / ",targets);row.Cells[5].ToolTipText=k.Days;row.Cells[4].Style.ForeColor=StationColor(k.Stations);}
+            foreach(var k in _nativeKeys){var targets=k.Stations.Length==0?known:k.Stations.Split(" / ",StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();int i=_nativeKeywords.Rows.Add(k.Order,k.Enabled?"有効":"無効",k.Title,k.Detail,SearchVariant.StationLabel(k.Stations,targets,known.Length),k.Days.Length>=5?"毎日":k.Days,k.Hours,null,KeywordPatternRule.FromFields(k.Fields).Label);var row=_nativeKeywords.Rows[i];row.Tag=k;if(prior.TryGetValue(k.Id,out var saved)){row.Cells["candidates"].Value=saved.Value;row.Cells["candidates"].ToolTipText=saved.ToolTipText;}row.Cells[4].ToolTipText=string.Join(" / ",targets);row.Cells[5].ToolTipText=k.Days;row.Cells[4].Style.ForeColor=StationColor(k.Stations);}
             _nativeKeywords.CurrentCell=null;_nativeKeywords.ClearSelection();
             LoadNativeReservations();LoadNativeGuideCache();
         } catch(Exception e){_engineStatus.Text="読み込み失敗: "+e.Message;}
@@ -163,8 +163,8 @@ internal sealed partial class MainForm
     internal static bool MatchesQuery(Show show,string query)
     {
         query=UserRulePriority.Plain(query);if(query.Length==0)return true;var m=Regex.Match(query,@"^(.*?)\s+not\s+(.+)$",RegexOptions.IgnoreCase);string yes=m.Success?m.Groups[1].Value:query;
-        bool positive=yes.Split(' ',StringSplitOptions.RemoveEmptyEntries).All(p=>Regex.IsMatch(UserRulePriority.Plain(show.Title),p,RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(80)));
-        return positive&&(!m.Success||!Regex.IsMatch(UserRulePriority.Plain(show.Title),m.Groups[2].Value,RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(80)));
+        bool positive=yes.Split(' ',StringSplitOptions.RemoveEmptyEntries).All(p=>Regex.IsMatch(UserRulePriority.Plain(show.Title),p,RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(80))||SearchVariant.Matches(show.Title,p));
+        return positive&&(!m.Success||(!Regex.IsMatch(UserRulePriority.Plain(show.Title),m.Groups[2].Value,RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(80))&&!SearchVariant.Matches(show.Title,m.Groups[2].Value)));
     }
     void LoadNativeGuideCache()
     {

@@ -37,7 +37,7 @@ internal static class TsInspectLog
     }
     internal static string LogPath(string tsPath,string folder)
     {
-        string dir=string.IsNullOrWhiteSpace(folder)?Path.GetDirectoryName(Path.GetFullPath(tsPath))!:folder;
+        string dir=string.IsNullOrWhiteSpace(folder)?Path.Combine(Path.GetDirectoryName(Path.GetFullPath(tsPath))!,"inspect-logs"):folder;
         return Path.Combine(dir,Path.GetFileName(tsPath)+".inspect.log");
     }
     internal static string WriteLog(string tsPath,string folder)
@@ -79,7 +79,7 @@ internal sealed partial class MainForm
         var browse=new Button{Text="フォルダーを選ぶ",AutoSize=true};
         row.Controls.AddRange([new Label{Text="置き場所",AutoSize=true,Margin=new Padding(0,6,6,0)},folder,browse]);
         body.Controls.Add(row);
-        body.Controls.Add(new Label{Text="空欄なら録画ファイルと同一フォルダーに出します。録画済み一覧の「選択ファイルを検査」でも出せます。",AutoSize=true,MaximumSize=new Size(650,0),Margin=new Padding(0,0,0,8)});
+        body.Controls.Add(new Label{Text="空欄なら録画フォルダー内のinspect-logsフォルダーに出します。録画済み一覧の「選択ファイルを検査」でも出せます。",AutoSize=true,MaximumSize=new Size(650,0),Margin=new Padding(0,0,0,8)});
         void Save(){try{DisplayOptions.Current.InspectLogEnabled=toggle.Checked;DisplayOptions.Current.InspectLogFolder=folder.Text.Trim();DisplayOptions.Current.Save();}catch(Exception e){MessageBox.Show(this,e.Message,"検査ログ設定を保存できません");}}
         toggle.CheckedChanged+=(_,_)=>Save();
         folder.Leave+=(_,_)=>Save();
