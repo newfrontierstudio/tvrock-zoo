@@ -43,7 +43,7 @@ internal sealed partial class MainForm
             foreach(var id in states.Keys.Where(id=>!ids.Contains(id)).ToArray())states.Remove(id);
             if(removed){ApplyDatePartitions(grid);UpdateDisabledCaption();_engineStatus.Text=$"予約 {_nativeReservations.Rows.Count}件 / 録画: TVRock";}
         }
-        if(changed>0)_schedule.Invalidate();
+        if(changed>0)_schedule.Invalidate();RefreshReservationTimeline();
         var activities=RecordingActivities(_nativeBookings,now);
         _recordingIndicator?.Update(activities,"（予約時刻基準）");
         UpdateRecordingStatus(activities.Length);

@@ -80,7 +80,7 @@ internal sealed partial class MainForm
         _nativeReservations.Columns[5].HeaderText="番組名";
         _nativeKeywords.Columns["hours"].Visible=false;
         InitializeScheduleViews(guidePage);
-        InitializeReservationSwitches(listPage);
+        InitializeReservationSwitches(listPage);InitializeReservationTimeline(listPage);
         InitializeStationBadges();
         InitializeRecordingTiming();
         InitializeWorkspacePreferences(toolbar,listPage);InitializeConnections(toolbar);InitializeDisplayOptions();Shown+=(_,_)=>BeginInvoke(new Action(()=>CompactStudioToolbar(toolbar)));
@@ -146,7 +146,7 @@ internal sealed partial class MainForm
             LoadDisabledReservations();
             _reservationReadStamp=ReservationStamp();_reservationDisplayStamp=displayStamp;
             _nextReservationBoundary=NextReservationBoundary(_nativeBookings,DateTimeOffset.Now);if(_nativeShows.Count>0)RenderSchedule();
-            _engineStatus.Text=$"予約 {_nativeReservations.Rows.Count}件 / 録画: TVRock";
+            _engineStatus.Text=$"予約 {_nativeReservations.Rows.Count}件 / 録画: TVRock";RefreshReservationTimeline(true);
         }catch(IOException e){_engineStatus.Text="予約の再読込待ち: "+e.Message;}catch(JsonException e){_engineStatus.Text="おすすめ記録の読込失敗: "+e.Message;}
     }
     void PaintAiWord(object? sender,DataGridViewCellPaintingEventArgs e)

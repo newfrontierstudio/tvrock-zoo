@@ -10,6 +10,8 @@ internal sealed class DisplayOptions
     public bool BroadcastSymbols {get;set;}
     public bool ManualTunerSelection {get;set;}
     public bool InspectLogEnabled {get;set;}
+    public int TimelineHours {get;set;}=24;
+    public bool TimelineCollapsed {get;set;}
     public string? InspectLogFolder {get;set;}
     public int PaletteRevision {get;set;}
     public Dictionary<string,string> StationNames {get;set;}=[];
